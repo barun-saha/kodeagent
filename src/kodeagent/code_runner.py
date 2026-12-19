@@ -265,7 +265,7 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
         """
         sbx = await self._get_sandbox(task_id, timeout)
 
-        logger.debug('E2B sandbox: %s', sbx.get_info())
+        logger.debug('E2B sandbox: %s', sbx.sandbox_id)
 
         # List files before to identify NEW files
         files_before = set(f.path for f in sbx.files.list('/home/user'))

@@ -62,6 +62,7 @@ class TestCodeRunnerEnv(unittest.IsolatedAsyncioTestCase):
         env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
         stdout, _stderr, _exit_code, generated_files = await env.run('print("ok")', 'task2', 30)
 
+        mock_sbx.get_info.assert_not_called()
         self.assertEqual(stdout, 'out')
         self.assertEqual(generated_files, ['/home/user/new.txt'])
 
