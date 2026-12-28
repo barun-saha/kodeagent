@@ -25,7 +25,7 @@ from kodeagent.tools import calculator
 # Enable Langfuse tracing
 agent = ReActAgent(
     name='Simple agent',
-    model_name='gemini/gemini-2.5-flash-lite',
+    model_name='gemini/gemini-3.5-flash-lite',
     tools=[calculator],
     tracing_type='langfuse',
 )
@@ -33,7 +33,7 @@ agent = ReActAgent(
 # Enable LangSmith tracing
 agent = CodeActAgent(
     name='Simple agent',
-    model_name='gemini/gemini-2.5-flash-lite',
+    model_name='gemini/gemini-3.5-flash-lite',
     tools=[calculator],
     tracing_type='langsmith',
 )

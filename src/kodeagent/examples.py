@@ -19,7 +19,7 @@ from .kodeagent import CodeActAgent, ReActAgent, print_response
 
 
 async def _run_examples_async(
-    agent_type: str, max_iterations: int, model_name: str = 'gemini/gemini-2.5-flash-lite'
+    agent_type: str, max_iterations: int, model_name: str = 'gemini/gemini-3.5-flash-lite'
 ) -> None:
     """Run the example agent demos asynchronously.
 
@@ -57,7 +57,7 @@ async def _run_examples_async(
             ],
             max_iterations=max_iterations,
             litellm_params=litellm_params,
-            run_env='host',
+            run_env='e2b',
             allowed_imports=[
                 'math',
                 'datetime',
@@ -190,7 +190,7 @@ async def _run_examples_async(
 async def run_examples(
     agent_type: str = 'react',
     max_iterations: int = 5,
-    model_name: str = 'gemini/gemini-2.5-flash-lite',
+    model_name: str = 'gemini/gemini-3.5-flash-lite',
 ) -> None:
     """Run KodeAgent with a list of pre-defined tasks and the choice of agent.
     Some of the tasks include files or URLs.
@@ -207,7 +207,7 @@ async def run_examples(
 if __name__ == '__main__':
     os.environ['PYTHONUTF8'] = '1'
     # Simple CLI handling for demo purposes
-    selected_atype = 'react'
+    selected_atype = 'codeact'
 
     if len(sys.argv) > 1:
         for arg in sys.argv[1:]:

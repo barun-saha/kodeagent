@@ -136,7 +136,7 @@ records:
   - delay: 338
     content: "\r\n\e[?2004l\r"
   - delay: 1214
-    content: "- Vision supported by gemini/gemini-2.5-flash-lite: True\r\n2026-01-15 06:20:15,977 - KodeAgent - INFO - Created agent: Web agent; tools: ['search_web', 'read_webpage']\r\nUser: What are the festivals in Paris? How they differ from Kolkata?\r\n"
+    content: "- Vision supported by gemini/gemini-3.5-flash-lite: True\r\n2026-01-15 06:20:15,977 - KodeAgent - INFO - Created agent: Web agent; tools: ['search_web', 'read_webpage']\r\nUser: What are the festivals in Paris? How they differ from Kolkata?\r\n"
   - delay: 1928
     content: "2026-01-15 06:20:17,904 - KodeAgent - INFO - {'cost': 7.719999999999999e-05, 'prompt_tokens': 224, 'completion_tokens': 137, 'total_tokens': 361}\r\n2026-01-15 06:20:17,905 - KodeAgent - DEBUG - ITERATION 1/6\r\n"
   - delay: 1104

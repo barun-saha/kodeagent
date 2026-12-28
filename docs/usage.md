@@ -12,7 +12,7 @@ from kodeagent import ReActAgent, print_response, extract_as_markdown, search_we
 
 agent = ReActAgent(
     name='Web agent',
-    model_name='gemini/gemini-2.5-flash-lite',
+    model_name='gemini/gemini-3.5-flash-lite',
     tools=[search_web, extract_as_markdown],
     max_iterations=7,  # This parameter is being deprecated; pass it to run() instead
 )
@@ -48,7 +48,7 @@ from kodeagent import CodeActAgent, search_web, extract_as_markdown
 
 agent = CodeActAgent(
     name='Web agent',
-    model_name='gemini/gemini-2.5-flash-lite',
+    model_name='gemini/gemini-3.5-flash-lite',
     tools=[search_web, extract_as_markdown],
     run_env='host',
     max_iterations=7,
@@ -337,7 +337,7 @@ Both of these parameters are optional.
 ```python
 agent = ReActAgent(
     name='Web agent',
-    model_name='gemini/gemini-2.5-flash-lite',
+    model_name='gemini/gemini-3.5-flash-lite',
     tools=[search_web, extract_as_markdown],
     max_iterations=7,
     persona='You are an expert assistant specialized in analyzing CSV files.',
@@ -348,7 +348,7 @@ agent = ReActAgent(
 ```python
 agent = ReActAgent(
     name='Web agent',
-    model_name='gemini/gemini-2.5-flash-lite',
+    model_name='gemini/gemini-3.5-flash-lite',
     tools=[search_web, extract_as_markdown],
     max_iterations=7,
     system_prompt='You are a helpful assistant. Always respond in markdown. Use these tools...',

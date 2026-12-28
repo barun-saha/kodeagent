@@ -522,7 +522,7 @@ class CSVAnalysisAgent(ReActAgent):
     def __init__(
         self,
         name: str = 'CSV Analyst',
-        model_name: str = 'gemini/gemini-2.5-flash-lite',
+        model_name: str = 'gemini/gemini-3.5-flash-lite',
         **kwargs: Any,
     ) -> None:
         """Initialize the CSVAnalysisAgent.
@@ -600,7 +600,7 @@ async def main() -> None:
     args = parser.parse_args()
 
     agent = CSVAnalysisAgent(
-        model_name='gemini/gemini-2.5-flash-lite',
+        model_name='gemini/gemini-3.5-flash-lite',
         description='An agent that analyzes CSV files.',
         litellm_params={'api_key': os.getenv('GOOGLE_API_KEY')},
         max_iterations=15,
