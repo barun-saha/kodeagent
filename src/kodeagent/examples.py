@@ -57,7 +57,7 @@ async def _run_examples_async(
             ],
             max_iterations=max_iterations,
             litellm_params=litellm_params,
-            run_env='e2b',
+            run_env='host',
             allowed_imports=[
                 'math',
                 'datetime',
@@ -207,7 +207,7 @@ async def run_examples(
 if __name__ == '__main__':
     os.environ['PYTHONUTF8'] = '1'
     # Simple CLI handling for demo purposes
-    selected_atype = 'codeact'
+    selected_atype = 'react'
 
     if len(sys.argv) > 1:
         for arg in sys.argv[1:]:
