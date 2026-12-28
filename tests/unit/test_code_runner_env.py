@@ -97,3 +97,104 @@ class TestCodeRunnerEnv(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await env.download_files_from_remote([]), [])
         # 2. No sandbox
         self.assertEqual(await env.download_files_from_remote(['/p']), [])
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_configurable_sandbox_timeout_and_refresh(self, mock_cls):
+        """Test configurable sandbox_timeout, minimum TTL floor, and set_timeout on reuse."""
+        mock_sbx = MagicMock()
+        mock_sbx.is_running.return_value = True
+        mock_cls.create.return_value = mock_sbx
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir, sandbox_timeout=600)
+        sbx1 = await env._get_sandbox('t1', 30)
+        self.assertIs(sbx1, mock_sbx)
+        mock_cls.create.assert_called_once_with(
+            timeout=600, envs={}, metadata={'task_id': 't1'}
+        )
+
+        # Reuse refreshes TTL; when timeout + 15 > sandbox_timeout, floor applies
+        sbx2 = await env._get_sandbox('t1', 600)
+        self.assertIs(sbx2, mock_sbx)
+        mock_sbx.set_timeout.assert_called_once_with(615)
+        self.assertEqual(mock_cls.create.call_count, 1)
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_recreates_when_not_running(self, mock_cls):
+        """Test that _get_sandbox creates a new sandbox when is_running() returns False."""
+        mock_sbx1 = MagicMock(sandbox_id='sbx-1')
+        mock_sbx1.is_running.return_value = False
+        mock_sbx2 = MagicMock(sandbox_id='sbx-2')
+        mock_cls.create.side_effect = [mock_sbx1, mock_sbx2]
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
+        self.assertIs(await env._get_sandbox('t1', 30), mock_sbx1)
+        self.assertIs(await env._get_sandbox('t2', 30), mock_sbx2)
+        self.assertEqual(mock_cls.create.call_count, 2)
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_recreates_when_is_running_raises(self, mock_cls):
+        """Test that _get_sandbox recreates the sandbox if is_running() raises."""
+        from e2b.exceptions import SandboxNotRunningException
+
+        mock_sbx1 = MagicMock(sandbox_id='sbx-1')
+        mock_sbx1.is_running.side_effect = SandboxNotRunningException('dead')
+        mock_sbx2 = MagicMock(sandbox_id='sbx-2')
+        mock_cls.create.side_effect = [mock_sbx1, mock_sbx2]
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
+        self.assertIs(await env._get_sandbox('t1', 30), mock_sbx1)
+        self.assertIs(await env._get_sandbox('t2', 30), mock_sbx2)
+        self.assertEqual(mock_cls.create.call_count, 2)
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_run_retries_on_sandbox_not_running(self, mock_cls):
+        """Test that run() recreates the sandbox and retries once on SandboxNotRunningException."""
+        from e2b.exceptions import SandboxNotRunningException
+
+        mock_sbx1 = MagicMock(sandbox_id='sbx-1')
+        mock_sbx1.files.list.return_value = []
+        mock_sbx1.run_code.side_effect = SandboxNotRunningException('expired')
+
+        mock_sbx2 = MagicMock(sandbox_id='sbx-2')
+        mock_sbx2.files.list.side_effect = [[], []]
+        mock_sbx2.run_code.return_value = MagicMock(
+            logs=MagicMock(stdout=['recovered'], stderr=[]), error=None
+        )
+        mock_cls.create.side_effect = [mock_sbx1, mock_sbx2]
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
+        result = await env.run('print("hi")', 't1', 30)
+
+        self.assertEqual(result.stdout, 'recovered')
+        self.assertEqual(mock_cls.create.call_count, 2)
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_run_reraises_non_retryable_or_exhausted(self, mock_cls):
+        """Test that run() re-raises non-sandbox errors and exhausted retries."""
+        from e2b.exceptions import SandboxNotRunningException
+
+        mock_sbx = MagicMock(sandbox_id='sbx-dead')
+        mock_sbx.files.list.return_value = []
+        mock_sbx.run_code.side_effect = SandboxNotRunningException('still dead')
+        mock_cls.create.return_value = mock_sbx
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
+        with self.assertRaises(SandboxNotRunningException):
+            await env.run('print("hi")', 't1', 30)
+        self.assertEqual(mock_cls.create.call_count, 2)
+
+        # Non-SandboxNotRunningException should raise immediately without retry
+        mock_cls.create.reset_mock()
+        mock_sbx.run_code.side_effect = RuntimeError('boom')
+        with self.assertRaises(RuntimeError):
+            await env.run('print("hi")', 't2', 30)
+        self.assertEqual(mock_cls.create.call_count, 0)  # reused existing mock_sbx (is_running=True)
+
+    def test_code_runner_passes_sandbox_timeout(self):
+        """Test that CodeRunner forwards sandbox_timeout to E2BCodeRunnerEnv."""
+        from kodeagent.code_runner import CodeRunner
+
+        runner = CodeRunner(
+            env='e2b', allowed_imports=[], model_name='test-model', sandbox_timeout=450
+        )
+        self.assertEqual(runner.env_impl.sandbox_timeout, 450)

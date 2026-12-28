@@ -57,6 +57,7 @@ kodeagent.kodeagent.CodeActAgent
       ~CodeActAgent.planner
       ~CodeActAgent.purpose
       ~CodeActAgent.run_env
+      ~CodeActAgent.sandbox_timeout
       ~CodeActAgent.system_prompt
       ~CodeActAgent.task
       ~CodeActAgent.timeout

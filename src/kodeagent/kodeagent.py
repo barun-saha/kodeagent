@@ -1490,6 +1490,7 @@ class CodeActAgent(ReActAgent):
     allowed_imports: list[str] | None = None
     pip_packages: str | None = None
     timeout: int = 30
+    sandbox_timeout: int = 90
     env_vars_to_set: dict[str, str] | None = None
     system_prompt: str = CODE_ACT_SYSTEM_PROMPT
 
@@ -1521,6 +1522,7 @@ class CodeActAgent(ReActAgent):
             work_dir=self.work_dir,
             usage_tracker=self.usage_tracker,
             tool_names=self.tool_names,
+            sandbox_timeout=self.sandbox_timeout,
         )
 
     def parse_text_response(self, text: str) -> CodeActChatMessage:
