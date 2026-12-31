@@ -340,7 +340,7 @@ if __name__ == '__main__':
         '--model',
         type=str,
         help='The LLM model to use.',
-        default='gemini/gemini-2.5-flash-lite',
+        default='gemini/gemini-3.5-flash-lite',
     )
 
     # Create mutually exclusive group for task selection

@@ -201,6 +201,7 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
         work_dir: str | None = None,
         env_vars: dict[str, str] | None = None,
         pip_packages_str: str | None = None,
+        sandbox_timeout: int = 90,
     ):
         """Initialize the E2B code runner environment.
 
@@ -210,24 +211,51 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
              directory will be created.
             env_vars: Optional environment variables to set in the E2B sandbox.
             pip_packages_str: Optional string of pip packages to install in the E2B sandbox.
+            sandbox_timeout: Lifetime (TTL) in seconds for the E2B sandbox (default 90s).
         """
         super().__init__(work_dir)
         self.env_vars = env_vars or {}
         self.pip_packages_str = pip_packages_str
+        self.sandbox_timeout = sandbox_timeout
         self._sbx = None
 
+    @staticmethod
+    def _is_sandbox_not_running_error(exc: Exception) -> bool:
+        """Return True if the exception indicates the E2B sandbox is no longer running."""
+        return type(exc).__name__ == 'SandboxNotRunningException'
+
     async def _get_sandbox(self, task_id: str, timeout: int):
-        """Create or return the existing sandbox.
+        """Create or return an active sandbox, refreshing its lifetime on reuse.
 
         Args:
             task_id: Unique task identifier.
-            timeout: Timeout for code execution.
+            timeout: Timeout for code execution (used as minimum floor for sandbox TTL).
 
         Returns:
-            An E2B Sandbox instance.
+            An active E2B Sandbox instance.
         """
-        if self._sbx:
-            return self._sbx
+        effective_ttl = max(self.sandbox_timeout, timeout + 15)
+
+        if self._sbx is not None:
+            try:
+                is_running = bool(self._sbx.is_running())
+                if is_running:
+                    self._sbx.set_timeout(effective_ttl)
+                    return self._sbx
+            except Exception as e:
+                if not self._is_sandbox_not_running_error(e):
+                    raise
+                logger.warning(
+                    'E2B sandbox %s check/refresh failed (%s); recreating.',
+                    getattr(self._sbx, 'sandbox_id', 'unknown'),
+                    e,
+                )
+            else:
+                logger.info(
+                    'E2B sandbox %s is not running; creating a new sandbox.',
+                    getattr(self._sbx, 'sandbox_id', 'unknown'),
+                )
+            self._sbx = None
 
         try:
             import e2b_code_interpreter as e2b
@@ -239,7 +267,7 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
             sys.exit(-1)
 
         self._sbx = e2b.Sandbox.create(
-            timeout=timeout + 15, envs=self.env_vars, metadata={'task_id': task_id}
+            timeout=effective_ttl, envs=self.env_vars, metadata={'task_id': task_id}
         )
 
         if self.pip_packages_str:
@@ -263,23 +291,53 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
         Returns:
             A tuple of (stdout, stderr, return_code, generated_files).
         """
-        sbx = await self._get_sandbox(task_id, timeout)
+        for attempt in range(2):
+            sbx = await self._get_sandbox(task_id, timeout)
+            logger.debug('E2B sandbox: %s', sbx.sandbox_id)
 
-        logger.debug('E2B sandbox: %s', sbx.sandbox_id)
+            try:
+                # List files before to identify NEW files
+                files_before = {f.path for f in sbx.files.list('/home/user')}
+                execution = sbx.run_code(code=source_code, timeout=timeout)
+                break
+            except Exception as e:
+                if attempt == 0 and self._is_sandbox_not_running_error(e):
+                    logger.warning(
+                        'E2B sandbox %s stopped unexpectedly; recreating and retrying.',
+                        getattr(sbx, 'sandbox_id', 'unknown'),
+                    )
+                    self._sbx = None
+                    continue
+                raise
 
-        # List files before to identify NEW files
-        files_before = set(f.path for f in sbx.files.list('/home/user'))
-        execution = sbx.run_code(code=source_code, timeout=timeout)
+        # List files after outside the retry loop so completed code is never replayed
+        files_after: set[str] = set()
+        discovery_error: str | None = None
+        for list_attempt in range(2):
+            try:
+                files_after = {f.path for f in sbx.files.list('/home/user')}
+                discovery_error = None
+                break
+            except Exception as e:
+                if list_attempt == 0 and not self._is_sandbox_not_running_error(e):
+                    continue
+                logger.warning(
+                    'Failed to list output files in E2B sandbox %s after execution: %s',
+                    getattr(sbx, 'sandbox_id', 'unknown'),
+                    e,
+                )
+                discovery_error = f'Failed to list output files in E2B sandbox: {e}'
+                break
 
-        # List files after
-        files_after = set(f.path for f in sbx.files.list('/home/user'))
         new_files = list(files_after - files_before)
 
         std_out: str = '\n'.join(execution.logs.stdout)
         std_err: str = '\n'.join(execution.logs.stderr)
         if execution.error:
             std_err += f'\n{execution.error.name}\n{execution.error.value}'
-        ret_code: int = -1 if execution.error else 0
+        if discovery_error:
+            std_err = f'{std_err}\n{discovery_error}' if std_err else discovery_error
+        ret_code: int = -1 if (execution.error or discovery_error) else 0
 
         return CodeRunResult(std_out, std_err, ret_code, new_files)
 
@@ -346,6 +404,7 @@ class CodeRunner:
         work_dir: str | None = None,
         usage_tracker: UsageTracker | None = None,
         tool_names: set[str] | None = None,
+        sandbox_timeout: int = 90,
     ):
         """Create an environment to run Python code.
 
@@ -361,6 +420,7 @@ class CodeRunner:
             work_dir: Optional local workspace directory.
             usage_tracker: Optional UsageTracker instance.
             tool_names: Optional set of whitelisted tool names provided by the user.
+            sandbox_timeout: Lifetime (TTL) in seconds for the E2B sandbox (default 90s).
         """
         self.allowed_imports: set[str] = set(allowed_imports).union(DEFAULT_ALLOWED_IMPORTS)
         self.env_name: CODE_ENV_NAMES = env
@@ -389,6 +449,7 @@ class CodeRunner:
                 work_dir=self.work_dir,
                 env_vars=env_vars_to_set,
                 pip_packages_str=self.pip_packages_str,
+                sandbox_timeout=sandbox_timeout,
             )
         else:
             raise UnknownCodeEnvError(f'Unsupported code execution env: {self.env_name}')

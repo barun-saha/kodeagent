@@ -17,7 +17,7 @@ from kodeagent.models import (
     PlanStep,
 )
 
-MODEL_NAME = 'gemini/gemini-2.5-flash-lite'
+MODEL_NAME = 'gemini/gemini-3.5-flash-lite'
 
 
 @pytest.fixture

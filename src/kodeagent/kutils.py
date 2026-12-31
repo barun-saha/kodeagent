@@ -219,6 +219,7 @@ async def call_llm(
     if 'timeout' not in litellm_params:
         params['timeout'] = 30  # seconds
 
+    params['drop_params'] = True
     params.update(litellm_params)
 
     try:

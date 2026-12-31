@@ -61,7 +61,7 @@ async def main():
 
     agent = CodeActAgent(
         name='Data Cleaning Agent',
-        model_name='gemini/gemini-2.5-flash-lite',  # Swap via LiteLLM (e.g., 'openai/gpt-4.1')
+        model_name='gemini/gemini-3.5-flash-lite',  # Swap via LiteLLM (e.g., 'openai/gpt-4.1')
         tools=[download_file],
         run_env='host',  # Use 'e2b' for sandboxed execution if preferred
         allowed_imports=[

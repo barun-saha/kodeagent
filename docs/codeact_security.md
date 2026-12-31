@@ -280,7 +280,8 @@ if not review_result.is_secure:
 ```python
 CodeRunner(
     env='e2b',              # Use E2B sandbox
-    timeout=30,             # 30 second timeout
+    timeout=30,             # 30 second per-execution timeout
+    sandbox_timeout=90,     # 90 second E2B sandbox lifetime (TTL)
     allowed_imports=[...],  # Whitelist
     pip_packages='...'      # Approved packages
 )
@@ -303,7 +304,8 @@ CodeRunner(
    agent = CodeActAgent(
        run_env='e2b',  # Not 'host'!
        allowed_imports=['math', 'datetime'],
-       timeout=30
+       timeout=30,
+       sandbox_timeout=90
    )
    ```
 

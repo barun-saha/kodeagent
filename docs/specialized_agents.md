@@ -20,7 +20,7 @@ from kodeagent.agents import CSVAnalysisAgent
 import asyncio
 
 async def main():
-    agent = CSVAnalysisAgent(model_name='gemini/gemini-2.5-flash-lite')
+    agent = CSVAnalysisAgent(model_name='gemini/gemini-3.5-flash-lite')
     
     # You can provide a local CSV file path or a remote URL
     dataset_url = 'https://raw.githubusercontent.com/mwaskom/seaborn-data/master/penguins.csv'
