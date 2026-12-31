@@ -311,15 +311,23 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
                 raise
 
         # List files after outside the retry loop so completed code is never replayed
-        try:
-            files_after = {f.path for f in sbx.files.list('/home/user')}
-        except Exception as e:
-            logger.warning(
-                'Failed to list output files in E2B sandbox %s after execution: %s',
-                getattr(sbx, 'sandbox_id', 'unknown'),
-                e,
-            )
-            files_after = set()
+        files_after: set[str] = set()
+        discovery_error: str | None = None
+        for list_attempt in range(2):
+            try:
+                files_after = {f.path for f in sbx.files.list('/home/user')}
+                discovery_error = None
+                break
+            except Exception as e:
+                if list_attempt == 0 and not self._is_sandbox_not_running_error(e):
+                    continue
+                logger.warning(
+                    'Failed to list output files in E2B sandbox %s after execution: %s',
+                    getattr(sbx, 'sandbox_id', 'unknown'),
+                    e,
+                )
+                discovery_error = f'Failed to list output files in E2B sandbox: {e}'
+                break
 
         new_files = list(files_after - files_before)
 
@@ -327,7 +335,9 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
         std_err: str = '\n'.join(execution.logs.stderr)
         if execution.error:
             std_err += f'\n{execution.error.name}\n{execution.error.value}'
-        ret_code: int = -1 if execution.error else 0
+        if discovery_error:
+            std_err = f'{std_err}\n{discovery_error}' if std_err else discovery_error
+        ret_code: int = -1 if (execution.error or discovery_error) else 0
 
         return CodeRunResult(std_out, std_err, ret_code, new_files)
 

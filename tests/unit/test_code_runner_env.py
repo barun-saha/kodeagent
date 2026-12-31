@@ -200,7 +200,9 @@ class TestCodeRunnerEnv(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(runner.env_impl.sandbox_timeout, 450)
 
     @patch('e2b_code_interpreter.Sandbox')
-    async def test_e2b_env_retains_sandbox_on_transient_refresh_error(self, mock_cls):
+    async def test_e2b_env_retains_sandbox_on_transient_refresh_error(
+        self, mock_cls: MagicMock
+    ) -> None:
         """Test that _get_sandbox propagates unexpected errors without clearing _sbx."""
         mock_sbx = MagicMock(sandbox_id='sbx-live')
         mock_sbx.is_running.return_value = True
@@ -217,12 +219,19 @@ class TestCodeRunnerEnv(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mock_cls.create.call_count, 1)
 
     @patch('e2b_code_interpreter.Sandbox')
-    async def test_e2b_env_run_does_not_replay_on_post_exec_listing_error(self, mock_cls):
-        """Test that run() does not replay code if files_after listing fails."""
+    async def test_e2b_env_run_does_not_replay_on_post_exec_listing_error(
+        self, mock_cls: MagicMock
+    ) -> None:
+        """Test that run() retries discovery transiently and exposes failure without replaying."""
         from e2b.exceptions import SandboxNotRunningException
 
         mock_sbx = MagicMock(sandbox_id='sbx-1')
-        mock_sbx.files.list.side_effect = [[], SandboxNotRunningException('stopped after run')]
+        # Case 1: Transient TimeoutError on files_after recovers on retry without replaying code
+        mock_sbx.files.list.side_effect = [
+            [],
+            TimeoutError('transient list timeout'),
+            [MagicMock(path='/home/user/report.csv')],
+        ]
         mock_sbx.run_code.return_value = MagicMock(
             logs=MagicMock(stdout=['ran once'], stderr=[]), error=None
         )
@@ -232,6 +241,19 @@ class TestCodeRunnerEnv(unittest.IsolatedAsyncioTestCase):
         result = await env.run('print("side_effect")', 't1', 30)
 
         self.assertEqual(result.stdout, 'ran once')
-        self.assertEqual(result.generated_files, [])
+        self.assertEqual(result.stderr, '')
+        self.assertEqual(result.return_code, 0)
+        self.assertEqual(result.generated_files, ['/home/user/report.csv'])
         self.assertEqual(mock_sbx.run_code.call_count, 1)
+        self.assertEqual(mock_cls.create.call_count, 1)
+
+        # Case 2: SandboxNotRunningException on files_after exposes error without replaying code
+        mock_sbx.files.list.side_effect = [[], SandboxNotRunningException('stopped after run')]
+        result2 = await env.run('print("side_effect")', 't2', 30)
+
+        self.assertEqual(result2.stdout, 'ran once')
+        self.assertIn('Failed to list output files in E2B sandbox', result2.stderr)
+        self.assertEqual(result2.return_code, -1)
+        self.assertEqual(result2.generated_files, [])
+        self.assertEqual(mock_sbx.run_code.call_count, 2)
         self.assertEqual(mock_cls.create.call_count, 1)
