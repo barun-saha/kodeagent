@@ -289,6 +289,24 @@ async def test_call_llm_empty_choices_then_success(monkeypatch):
     assert call_count[0] == 2
 
 
+@pytest.mark.asyncio
+async def test_call_llm_drop_params_default_and_override(monkeypatch):
+    """Test that call_llm sets drop_params=True by default and allows caller override."""
+    captured_kwargs = []
+
+    async def dummy_acompletion(**kwargs):
+        captured_kwargs.append(kwargs)
+        return LLMDummyResponse()
+
+    monkeypatch.setattr('kodeagent.kutils.litellm.acompletion', dummy_acompletion)
+
+    await call_llm('model', {}, [{'role': 'user', 'content': 'hi'}])
+    await call_llm('model', {'drop_params': False}, [{'role': 'user', 'content': 'hi'}])
+
+    assert captured_kwargs[0]['drop_params'] is True
+    assert captured_kwargs[1]['drop_params'] is False
+
+
 def test_is_it_url():
     """Test URL detection function."""
     # Test valid URLs

@@ -237,26 +237,24 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
         effective_ttl = max(self.sandbox_timeout, timeout + 15)
 
         if self._sbx is not None:
-            is_running = False
             try:
                 is_running = bool(self._sbx.is_running())
                 if is_running:
                     self._sbx.set_timeout(effective_ttl)
+                    return self._sbx
             except Exception as e:
+                if not self._is_sandbox_not_running_error(e):
+                    raise
                 logger.warning(
                     'E2B sandbox %s check/refresh failed (%s); recreating.',
                     getattr(self._sbx, 'sandbox_id', 'unknown'),
                     e,
                 )
-                is_running = False
-
-            if is_running:
-                return self._sbx
-
-            logger.info(
-                'E2B sandbox %s is not running; creating a new sandbox.',
-                getattr(self._sbx, 'sandbox_id', 'unknown'),
-            )
+            else:
+                logger.info(
+                    'E2B sandbox %s is not running; creating a new sandbox.',
+                    getattr(self._sbx, 'sandbox_id', 'unknown'),
+                )
             self._sbx = None
 
         try:
@@ -301,8 +299,6 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
                 # List files before to identify NEW files
                 files_before = {f.path for f in sbx.files.list('/home/user')}
                 execution = sbx.run_code(code=source_code, timeout=timeout)
-                # List files after
-                files_after = {f.path for f in sbx.files.list('/home/user')}
                 break
             except Exception as e:
                 if attempt == 0 and self._is_sandbox_not_running_error(e):
@@ -313,6 +309,17 @@ class E2BCodeRunnerEnv(CodeRunnerEnv):
                     self._sbx = None
                     continue
                 raise
+
+        # List files after outside the retry loop so completed code is never replayed
+        try:
+            files_after = {f.path for f in sbx.files.list('/home/user')}
+        except Exception as e:
+            logger.warning(
+                'Failed to list output files in E2B sandbox %s after execution: %s',
+                getattr(sbx, 'sandbox_id', 'unknown'),
+                e,
+            )
+            files_after = set()
 
         new_files = list(files_after - files_before)
 

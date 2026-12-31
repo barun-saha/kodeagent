@@ -198,3 +198,40 @@ class TestCodeRunnerEnv(unittest.IsolatedAsyncioTestCase):
             env='e2b', allowed_imports=[], model_name='test-model', sandbox_timeout=450
         )
         self.assertEqual(runner.env_impl.sandbox_timeout, 450)
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_retains_sandbox_on_transient_refresh_error(self, mock_cls):
+        """Test that _get_sandbox propagates unexpected errors without clearing _sbx."""
+        mock_sbx = MagicMock(sandbox_id='sbx-live')
+        mock_sbx.is_running.return_value = True
+        mock_sbx.set_timeout.side_effect = TimeoutError('transient network timeout')
+        mock_cls.create.return_value = mock_sbx
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
+        self.assertIs(await env._get_sandbox('t1', 30), mock_sbx)
+
+        with self.assertRaises(TimeoutError):
+            await env._get_sandbox('t2', 30)
+
+        self.assertIs(env._sbx, mock_sbx)
+        self.assertEqual(mock_cls.create.call_count, 1)
+
+    @patch('e2b_code_interpreter.Sandbox')
+    async def test_e2b_env_run_does_not_replay_on_post_exec_listing_error(self, mock_cls):
+        """Test that run() does not replay code if files_after listing fails."""
+        from e2b.exceptions import SandboxNotRunningException
+
+        mock_sbx = MagicMock(sandbox_id='sbx-1')
+        mock_sbx.files.list.side_effect = [[], SandboxNotRunningException('stopped after run')]
+        mock_sbx.run_code.return_value = MagicMock(
+            logs=MagicMock(stdout=['ran once'], stderr=[]), error=None
+        )
+        mock_cls.create.return_value = mock_sbx
+
+        env = E2BCodeRunnerEnv(work_dir=self.temp_dir)
+        result = await env.run('print("side_effect")', 't1', 30)
+
+        self.assertEqual(result.stdout, 'ran once')
+        self.assertEqual(result.generated_files, [])
+        self.assertEqual(mock_sbx.run_code.call_count, 1)
+        self.assertEqual(mock_cls.create.call_count, 1)

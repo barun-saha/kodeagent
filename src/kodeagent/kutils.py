@@ -15,7 +15,6 @@ import litellm
 import pydantic as pyd
 import requests
 from dotenv import load_dotenv
-from litellm import drop_params
 from tenacity import (
     AsyncRetrying,
     RetryError,
@@ -220,6 +219,7 @@ async def call_llm(
     if 'timeout' not in litellm_params:
         params['timeout'] = 30  # seconds
 
+    params['drop_params'] = True
     params.update(litellm_params)
 
     try:
@@ -246,7 +246,6 @@ async def call_llm(
                         },
                         'tags': [model_name],
                     },
-                    drop_params=True,
                 )
 
                 # Check for empty choices list

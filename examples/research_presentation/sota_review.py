@@ -29,7 +29,7 @@ def generate_powerpoint_slide_deck(topic_or_contents: str) -> str:
 
     # Gemini API key is set via env variable
     slide_generator = SlideDeckAI(
-        model='[gg]gemini-3.5-flash-lite',  # SlideDeckAI uses a different model naming convention
+        model='[gg]gemini-3.5-flash',  # SlideDeckAI uses a different model naming convention
         topic=topic_or_contents,
     )
     pptx_path = slide_generator.generate()
